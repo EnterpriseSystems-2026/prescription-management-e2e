@@ -134,6 +134,9 @@ jobs:
           GRANT SELECT ON pms_ci.customer_conditions TO 'pms_ci_r'@'%';
           GRANT SELECT, INSERT ON pms_ci.prescription_requests TO 'pms_ci_r'@'%';
           GRANT SELECT, INSERT ON pms_ci.verifications TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.prior_medications TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.request_items TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.completions TO 'pms_ci_r'@'%';
           FLUSH PRIVILEGES;
           SQL
 
