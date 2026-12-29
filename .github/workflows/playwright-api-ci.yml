@@ -1,0 +1,107 @@
+name: Playwright API CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+    inputs:
+      api_ref:
+        description: Branch or tag of prescription-management-api to test against
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-tests:
+    name: Playwright API Suite (.NET 10 + Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout prescription-management-e2e
+        uses: actions/checkout@v4
+        with:
+          path: e2e
+
+      - name: Checkout prescription-management-api
+        uses: actions/checkout@v4
+        with:
+          repository: EnterpriseSystems-2026/prescription-management-api
+          ref: ${{ inputs.api_ref || 'main' }}
+          path: api
+
+      - name: Setup .NET 10.0.405
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+
+      - name: Setup Node.js 24.24.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Generate runner-specific HTTPS dev certificate
+        run: |
+          dotnet dev-certs https --export-path "${RUNNER_TEMP}/pms-ci-dev.pem" --format Pem --no-password
+          rm -f "${RUNNER_TEMP}/pms-ci-dev.key"
+
+      - name: Restore and build prescription-management-api
+        working-directory: api
+        run: |
+          dotnet restore --locked-mode
+          dotnet build -c Release --no-restore -warnaserror
+
+      - name: Install Playwright dependencies (locked)
+        working-directory: e2e
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test:list
+
+      - name: Run Playwright API suite against live HTTPS API
+        env:
+          NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/pms-ci-dev.pem
+          PMS_API_BASE_URL: https://localhost:7100
+          PMS_API_ORIGIN: https://localhost:7100
+        run: |
+          set -euo pipefail
+          dotnet run --project api/src/PrescriptionManagement.Api -c Release --no-build --launch-profile Development > "${RUNNER_TEMP}/api.log" 2>&1 &
+          API_PID=$!
+          trap 'kill "${API_PID}" 2>/dev/null || true' EXIT
+
+          READY=0
+          for _ in $(seq 1 30); do
+            if curl -fsS --cacert "${NODE_EXTRA_CA_CERTS}" https://localhost:7100/health/ready | grep -q '"ready"'; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "${READY}" -ne 1 ]; then
+            echo "API did not become ready on https://localhost:7100/health/ready"
+            cat "${RUNNER_TEMP}/api.log"
+            exit 1
+          fi
+
+          cd e2e
+          npm run test:api
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-api-report
+          path: e2e/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
