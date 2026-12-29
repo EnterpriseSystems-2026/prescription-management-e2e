@@ -100,7 +100,7 @@ jobs:
           dotnet tool restore
           dotnet restore --locked-mode
           dotnet build -c Release --no-restore -warnaserror
-          dotnet tool run dotnet-ef migrations script -p src/PrescriptionManagement.Api --no-build -o "${RUNNER_TEMP}/migrations.sql"
+          dotnet tool run dotnet-ef migrations script -p src/PrescriptionManagement.Api --configuration Release --no-build -o "${RUNNER_TEMP}/migrations.sql"
 
       - name: Provision disposable schema, least-privilege runtime user, and synthetic KAN-46 fixtures
         run: |
