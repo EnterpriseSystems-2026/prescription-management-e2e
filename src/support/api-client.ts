@@ -102,3 +102,101 @@ export async function expectProblemDetails(
 
   return body;
 }
+
+export interface SignedInSession {
+  readonly staffId: string;
+  readonly contextVersion: number;
+  readonly active: string[];
+  readonly csrfToken: string;
+  readonly sessionCookie: string;
+}
+
+/**
+ * Signs in a synthetic staff member on an isolated APIRequestContext and refreshes CSRF proof.
+ */
+export async function signInStaff(
+  ctx: APIRequestContext,
+  username: string,
+  password: string,
+): Promise<SignedInSession> {
+  const { apiOrigin } = getTestConfig();
+  const preCsrf = await fetchCsrfToken(ctx);
+  const loginRes = await ctx.post('/api/v1/session', {
+    headers: { Origin: apiOrigin, 'X-CSRF-Token': preCsrf.token },
+    data: { username, password },
+  });
+  expect(loginRes.status()).toBe(200);
+
+  const sessionCookie = findSetCookie(loginRes, '__Host-pms');
+  expect(sessionCookie).toBeDefined();
+
+  const body = (await loginRes.json()) as {
+    staffId: string;
+    contextVersion: number;
+    active: string[];
+  };
+  const postCsrf = await fetchCsrfToken(ctx);
+
+  return {
+    staffId: body.staffId,
+    contextVersion: body.contextVersion,
+    active: body.active,
+    csrfToken: postCsrf.token,
+    sessionCookie: sessionCookie!.split(';')[0],
+  };
+}
+
+/**
+ * Selects a workspace via PUT /api/v1/session/workspace, asserts 200 + rotated cookie,
+ * and refreshes CSRF proof for subsequent state-changing requests.
+ */
+export async function selectWorkspace(
+  ctx: APIRequestContext,
+  current: SignedInSession,
+  grantIds: string[],
+): Promise<SignedInSession> {
+  const { apiOrigin } = getTestConfig();
+  const res = await ctx.put('/api/v1/session/workspace', {
+    headers: {
+      Origin: apiOrigin,
+      'X-CSRF-Token': current.csrfToken,
+      'X-Context-Version': String(current.contextVersion),
+    },
+    data: { grantIds },
+  });
+  expect(res.status()).toBe(200);
+
+  const rotatedCookie = findSetCookie(res, '__Host-pms');
+  expect(rotatedCookie).toBeDefined();
+
+  const body = (await res.json()) as {
+    staffId: string;
+    contextVersion: number;
+    active: string[];
+  };
+  expect(body.contextVersion).toBe(current.contextVersion + 1);
+  expect(body.active).toEqual(grantIds);
+
+  const refreshedCsrf = await fetchCsrfToken(ctx);
+  return {
+    staffId: body.staffId,
+    contextVersion: body.contextVersion,
+    active: body.active,
+    csrfToken: refreshedCsrf.token,
+    sessionCookie: rotatedCookie!.split(';')[0],
+  };
+}
+
+/**
+ * Cleanly logs out an authenticated isolated context.
+ */
+export async function logoutStaff(ctx: APIRequestContext, session: SignedInSession): Promise<void> {
+  const { apiOrigin } = getTestConfig();
+  const res = await ctx.post('/api/v1/session/logout', {
+    headers: {
+      Origin: apiOrigin,
+      'X-CSRF-Token': session.csrfToken,
+    },
+  });
+  expect(res.status()).toBe(204);
+}
