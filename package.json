@@ -1,0 +1,24 @@
+{
+  "name": "prescription-management-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "COMP70047 Enterprise Systems | Prescription Management System | Playwright API and E2E tests",
+  "engines": {
+    "node": ">=24.24.0 <25.0.0",
+    "npm": ">=11.0.0 <12.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node ./scripts/run-playwright.mjs test",
+    "test:api": "node ./scripts/run-playwright.mjs test --project=api",
+    "test:web": "node ./scripts/run-playwright.mjs test --project=web-chromium",
+    "test:list": "node ./scripts/run-playwright.mjs test --list",
+    "report": "playwright show-report",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}
