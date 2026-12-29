@@ -129,6 +129,11 @@ jobs:
           GRANT INSERT ON pms_ci.audit_events TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.medicines TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.stock_batches TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.customers TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.allergies TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.customer_conditions TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT ON pms_ci.prescription_requests TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT ON pms_ci.verifications TO 'pms_ci_r'@'%';
           FLUSH PRIVILEGES;
           SQL
 

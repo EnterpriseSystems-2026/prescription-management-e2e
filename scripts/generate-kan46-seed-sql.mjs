@@ -39,17 +39,23 @@ const accounts = [
   { identityRef: 'fixture:S009', username: 'S009', enabled: 1 },
   { identityRef: 'fixture:S010', username: 'S010', enabled: 1 },
   { identityRef: 'fixture:S011', username: 'S011', enabled: 1 },
+  { identityRef: 'fixture:S012', username: 'S012', enabled: 1 },
+  { identityRef: 'fixture:S013', username: 'S013', enabled: 1 },
+  { identityRef: 'fixture:S014', username: 'S014', enabled: 1 },
   { identityRef: 'fixture:unmapped', username: 'MISSING', enabled: 1 },
 ];
 
 const lines = [
-  '-- Disposable synthetic fixtures for KAN-46 (auth/sessions) and KAN-50 (four-role access matrix)',
+  '-- Disposable synthetic fixtures for KAN-46, KAN-50, and KAN-54',
   "INSERT IGNORE INTO stores (store_id, store_name, time_zone) VALUES ('A', 'Store A (Synthetic)', 'Europe/London'), ('B', 'Store B (Synthetic)', 'Europe/London');",
-  "INSERT IGNORE INTO staff (staff_id, identity_ref, display_name) VALUES ('S001', 'fixture:S001', 'Synthetic Multi-Role'), ('S004', 'fixture:S004', 'Synthetic Counter B'), ('S005', 'fixture:S005', 'Synthetic Inventory B'), ('S006', 'fixture:S006', 'Synthetic Manager AB'), ('S008', 'fixture:S008', 'Synthetic Disabled'), ('S009', 'fixture:S009', 'Synthetic Administrator'), ('S010', 'fixture:S010', 'Synthetic No-Grant'), ('S011', 'fixture:S011', 'Synthetic Inventory AB');",
-  "INSERT IGNORE INTO staff_assignments (assignment_id, staff_id, store_id, role, active_from, active_until) VALUES ('A1', 'S001', 'A', 'counter', '2025-01-01 00:00:00', NULL), ('A2', 'S001', 'A', 'inventory', '2025-01-01 00:00:00', NULL), ('A3', 'S001', 'B', 'manager', '2025-01-01 00:00:00', NULL), ('C4', 'S004', 'B', 'counter', '2025-01-01 00:00:00', NULL), ('I5', 'S005', 'B', 'inventory', '2025-01-01 00:00:00', NULL), ('MA', 'S006', 'A', 'manager', '2025-01-01 00:00:00', NULL), ('MB', 'S006', 'B', 'manager', '2025-01-01 00:00:00', NULL), ('IA', 'S011', 'A', 'inventory', '2025-01-01 00:00:00', NULL), ('IB', 'S011', 'B', 'inventory', '2025-01-01 00:00:00', NULL);",
+  "INSERT IGNORE INTO staff (staff_id, identity_ref, display_name) VALUES ('S001', 'fixture:S001', 'Synthetic Multi-Role'), ('S004', 'fixture:S004', 'Synthetic Counter B'), ('S005', 'fixture:S005', 'Synthetic Inventory B'), ('S006', 'fixture:S006', 'Synthetic Manager AB'), ('S008', 'fixture:S008', 'Synthetic Disabled'), ('S009', 'fixture:S009', 'Synthetic Administrator'), ('S010', 'fixture:S010', 'Synthetic No-Grant'), ('S011', 'fixture:S011', 'Synthetic Inventory AB'), ('S012', 'fixture:S012', 'Synthetic Counter RateLimit'), ('S013', 'fixture:S013', 'Synthetic Counter Match'), ('S014', 'fixture:S014', 'Synthetic Counter Recheck');",
+  "INSERT IGNORE INTO staff_assignments (assignment_id, staff_id, store_id, role, active_from, active_until) VALUES ('A1', 'S001', 'A', 'counter', '2025-01-01 00:00:00', NULL), ('A2', 'S001', 'A', 'inventory', '2025-01-01 00:00:00', NULL), ('A3', 'S001', 'B', 'manager', '2025-01-01 00:00:00', NULL), ('C4', 'S004', 'B', 'counter', '2025-01-01 00:00:00', NULL), ('I5', 'S005', 'B', 'inventory', '2025-01-01 00:00:00', NULL), ('MA', 'S006', 'A', 'manager', '2025-01-01 00:00:00', NULL), ('MB', 'S006', 'B', 'manager', '2025-01-01 00:00:00', NULL), ('IA', 'S011', 'A', 'inventory', '2025-01-01 00:00:00', NULL), ('IB', 'S011', 'B', 'inventory', '2025-01-01 00:00:00', NULL), ('C12', 'S012', 'A', 'counter', '2025-01-01 00:00:00', NULL), ('C13', 'S013', 'A', 'counter', '2025-01-01 00:00:00', NULL), ('C14', 'S014', 'A', 'counter', '2025-01-01 00:00:00', NULL);",
   "INSERT IGNORE INTO organisation_grants (grant_id, staff_id, active_from, active_until) VALUES ('G1', 'S001', '2025-01-01 00:00:00', NULL), ('ORG', 'S009', '2025-01-01 00:00:00', NULL);",
   "INSERT IGNORE INTO medicines (medicine_id, display_name, dob_check) VALUES ('M101', 'Synthetic Medicine 101', 1);",
   "INSERT IGNORE INTO stock_batches (batch_id, store_id, medicine_id, lot_code, expires_on, on_hand) VALUES ('BA1', 'A', 'M101', 'LOT-A-101', '2028-06-30', 10), ('BB1', 'B', 'M101', 'LOT-B-101', '2028-06-30', 24);",
+  "INSERT IGNORE INTO customers (customer_id, full_name, address, birth_date, registration, allergy_reviewed_at, condition_reviewed_at, history_reviewed_at, identity_version) VALUES ('C001', 'Amara Perera', '10 High Street, Synthetic Town', '1985-04-12', 'active', '2026-12-01 09:00:00', '2026-12-01 09:00:00', '2026-12-01 09:00:00', 1), ('C002', 'Amara Perera', '22 Oak Lane, Synthetic Town', '1992-11-03', 'active', '2026-12-01 09:00:00', NULL, NULL, 1), ('C003', 'Inactive Synthetic', '99 Closed Road, Synthetic Town', '1979-01-20', 'inactive', NULL, NULL, NULL, 1);",
+  "INSERT IGNORE INTO allergies (allergy_id, customer_id, substance) VALUES ('AL1', 'C001', 'Penicillin');",
+  "INSERT IGNORE INTO customer_conditions (condition_id, customer_id, description) VALUES ('CC1', 'C001', 'Mild Asthma');",
 ];
 
 for (const acct of accounts) {
