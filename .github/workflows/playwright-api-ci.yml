@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Playwright API Suite (.NET 10 + Node 24)
+    name: Playwright API Suite (.NET 10 + MySQL 8.4 + Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -50,16 +50,85 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
+      - name: Start disposable MySQL 8.4 container with TLS
+        run: |
+          set -euo pipefail
+          MYSQL_ROOT_PW="$(openssl rand -hex 20)"
+          MYSQL_MIGRATE_PW="$(openssl rand -hex 20)"
+          MYSQL_RUNTIME_PW="$(openssl rand -hex 20)"
+          PMS_TEST_PW="Syn$(openssl rand -hex 12)!"
+
+          echo "::add-mask::${MYSQL_ROOT_PW}"
+          echo "::add-mask::${MYSQL_MIGRATE_PW}"
+          echo "::add-mask::${MYSQL_RUNTIME_PW}"
+          echo "::add-mask::${PMS_TEST_PW}"
+
+          {
+            echo "MYSQL_ROOT_PW=${MYSQL_ROOT_PW}"
+            echo "MYSQL_MIGRATE_PW=${MYSQL_MIGRATE_PW}"
+            echo "MYSQL_RUNTIME_PW=${MYSQL_RUNTIME_PW}"
+            echo "PMS_TEST_PASSWORD=${PMS_TEST_PW}"
+          } >> "$GITHUB_ENV"
+
+          docker run -d --name pms-ci-mysql \
+            -e "MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PW}" \
+            -p 127.0.0.1:3306:3306 \
+            mysql:8.4 \
+            --character-set-server=utf8mb4 \
+            --collation-server=utf8mb4_0900_ai_ci \
+            --default-time-zone=+00:00
+
+          for _ in $(seq 1 45); do
+            if docker exec pms-ci-mysql mysqladmin ping -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" --silent >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          docker cp pms-ci-mysql:/var/lib/mysql/ca.pem "${RUNNER_TEMP}/mysql-ca.pem"
+          test -s "${RUNNER_TEMP}/mysql-ca.pem"
+
       - name: Generate runner-specific HTTPS dev certificate
         run: |
           dotnet dev-certs https --export-path "${RUNNER_TEMP}/pms-ci-dev.pem" --format Pem --no-password
           rm -f "${RUNNER_TEMP}/pms-ci-dev.key"
 
-      - name: Restore and build prescription-management-api
+      - name: Restore, build API, and generate EF Core migration SQL
         working-directory: api
         run: |
+          set -euo pipefail
+          dotnet tool restore
           dotnet restore --locked-mode
           dotnet build -c Release --no-restore -warnaserror
+          dotnet tool run dotnet-ef migrations script -p src/PrescriptionManagement.Api --no-build -o "${RUNNER_TEMP}/migrations.sql"
+
+      - name: Provision disposable schema, least-privilege runtime user, and synthetic KAN-46 fixtures
+        run: |
+          set -euo pipefail
+          docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" <<SQL
+          CREATE DATABASE pms_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+          CREATE USER 'pms_ci_m'@'%' IDENTIFIED BY '${MYSQL_MIGRATE_PW}' REQUIRE SSL;
+          CREATE USER 'pms_ci_r'@'%' IDENTIFIED BY '${MYSQL_RUNTIME_PW}' REQUIRE SSL;
+          GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON pms_ci.* TO 'pms_ci_m'@'%';
+          FLUSH PRIVILEGES;
+          SQL
+
+          docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_m "-p${MYSQL_MIGRATE_PW}" --ssl-mode=REQUIRED pms_ci < "${RUNNER_TEMP}/migrations.sql"
+
+          node e2e/scripts/generate-kan46-seed-sql.mjs | docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_m "-p${MYSQL_MIGRATE_PW}" --ssl-mode=REQUIRED pms_ci
+
+          docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" <<SQL
+          GRANT SELECT ON pms_ci.staff TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.stores TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.staff_assignments TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.organisation_grants TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.staff_accounts TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT, UPDATE, DELETE ON pms_ci.staff_sessions TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT, DELETE ON pms_ci.session_assignments TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT, UPDATE ON pms_ci.session_encounters TO 'pms_ci_r'@'%';
+          GRANT INSERT ON pms_ci.audit_events TO 'pms_ci_r'@'%';
+          FLUSH PRIVILEGES;
+          SQL
 
       - name: Install Playwright dependencies (locked)
         working-directory: e2e
@@ -68,11 +137,12 @@ jobs:
           npm run typecheck
           npm run test:list
 
-      - name: Run Playwright API suite against live HTTPS API
+      - name: Run Playwright API suite (contracts + KAN-46 auth) against live HTTPS API
         env:
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/pms-ci-dev.pem
           PMS_API_BASE_URL: https://localhost:7100
           PMS_API_ORIGIN: https://localhost:7100
+          ConnectionStrings__Pms: Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_r;Password=${{ env.MYSQL_RUNTIME_PW }};SslMode=VerifyCA;SslCa=${{ runner.temp }}/mysql-ca.pem;
         run: |
           set -euo pipefail
           dotnet run --project api/src/PrescriptionManagement.Api -c Release --no-build --launch-profile Development > "${RUNNER_TEMP}/api.log" 2>&1 &
@@ -96,6 +166,10 @@ jobs:
 
           cd e2e
           npm run test:api
+
+      - name: Clean up disposable MySQL container
+        if: always()
+        run: docker rm -f pms-ci-mysql || true
 
       - name: Upload Playwright HTML report
         if: always()
