@@ -66,6 +66,7 @@ Copy `.env.example` to `.env.local` (git-ignored) or set environment variables d
 |---|---|---|
 | `PMS_API_BASE_URL` | `https://localhost:7100` | Target backend API base URL |
 | `PMS_API_ORIGIN` | Same as `PMS_API_BASE_URL` | Trusted `Origin` header for state-changing requests |
+| `PMS_TEST_PASSWORD` | *(unset)* | Enables `KAN-46` authenticated API tests against a disposable seeded MySQL 8.4 schema (never use `pms_dev`) |
 | `PMS_WEB_BASE_URL` | `http://localhost:3000` | Target frontend base URL |
 | `PMS_RUN_WEB_TESTS` | `false` | Enables `tests/web` Chromium smoke tests |
 
