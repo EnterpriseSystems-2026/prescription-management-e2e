@@ -127,6 +127,8 @@ jobs:
           GRANT SELECT, INSERT, DELETE ON pms_ci.session_assignments TO 'pms_ci_r'@'%';
           GRANT SELECT, INSERT, UPDATE ON pms_ci.session_encounters TO 'pms_ci_r'@'%';
           GRANT INSERT ON pms_ci.audit_events TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.medicines TO 'pms_ci_r'@'%';
+          GRANT SELECT ON pms_ci.stock_batches TO 'pms_ci_r'@'%';
           FLUSH PRIVILEGES;
           SQL
 
