@@ -222,7 +222,7 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
       });
       await expectProblemDetails(delayedWrite, 409, { expectedCode: 'staleRevision' });
 
-      // Refresh opVersion, select M102 (rev 2 ready), then edit line (rev 3 draft) -> direct confirm denied (403 accessDenied)
+      // Refresh opVersion, select M102 (rev 2 ready), then edit line (rev 3 draft) -> direct confirm rejected (409 notReady)
       opVersion = await fetchOpVersion(ctx, counterA, reqId);
       const selectValid = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {
         headers: counterWriteHeaders(counterA, opVersion),
@@ -242,7 +242,7 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
         headers: counterWriteHeaders(counterA, opVersion),
         data: { expectedRevision: 3 },
       });
-      await expectProblemDetails(confirmAfterEdit, 403, { expectedCode: 'accessDenied' });
+      await expectProblemDetails(confirmAfterEdit, 409, { expectedCode: 'notReady' });
 
       await logoutStaff(ctx, counterA);
     } finally {
