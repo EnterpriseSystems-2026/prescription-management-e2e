@@ -4,7 +4,7 @@
 
 TypeScript Playwright test suite for the Drugs 4U Prescription Management System.
 
-- **Phase 1 (active — `api` project):** Exercises the live ASP.NET Core Web API (`https://localhost:7100`) using Playwright's `APIRequestContext` for host readiness, HTTP error contracts, OpenAPI exposure, CSRF issuance, anonymous access boundaries, and isolated worker contexts.
+- **Phase 1 (active — `api` project):** Exercises the live ASP.NET Core Web API (`https://localhost:7100`) using Playwright's `APIRequestContext` across all backend API stories (`KAN-46` auth/sessions, `KAN-50` four-role access matrix, `KAN-54` customer verification, `KAN-58` stock reconciliation, `KAN-62` medication history, `KAN-66` product ID verification/edits/cancel, `KAN-70` atomic supply confirmation/recovery/reconcile, `KAN-74` protected audit review, `KAN-78` stock warning boundaries, `KAN-82` prescription reporting, plus `KAN-90` host contracts and isolated contexts).
 - **Phase 2 (ready — `web-chromium` project):** Isolated Chromium browser tests targeting `prescription-management-web` (`http://localhost:3000`) once the Next.js baseline (`KAN-88`) is running.
 
 ## Prerequisites
