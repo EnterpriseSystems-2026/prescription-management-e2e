@@ -69,15 +69,15 @@ test.describe.serial('KAN-74 · Protected audit review, role isolation, 31-day b
       }
     }
 
-    // Audit endpoint is strictly read-only (POST/DELETE with valid Origin + CSRF -> 405)
+    // Audit endpoint is strictly read-only (POST/DELETE rejected by default-deny middleware with 403 accessDenied)
     const methodCtx = await createIsolatedApiContext();
     try {
       const csrf = await fetchCsrfToken(methodCtx);
       const writeHeaders = { Origin: env.apiOrigin, 'X-CSRF-Token': csrf.token };
       const postRes = await methodCtx.post('/api/v1/audit-events', { headers: writeHeaders });
-      expect(postRes.status()).toBe(405);
+      await expectProblemDetails(postRes, 403, { expectedCode: 'accessDenied' });
       const delRes = await methodCtx.delete('/api/v1/audit-events', { headers: writeHeaders });
-      expect(delRes.status()).toBe(405);
+      await expectProblemDetails(delRes, 403, { expectedCode: 'accessDenied' });
     } finally {
       await methodCtx.dispose();
     }
