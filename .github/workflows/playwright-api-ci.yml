@@ -56,17 +56,20 @@ jobs:
           MYSQL_ROOT_PW="$(openssl rand -hex 20)"
           MYSQL_MIGRATE_PW="$(openssl rand -hex 20)"
           MYSQL_RUNTIME_PW="$(openssl rand -hex 20)"
+          MYSQL_AUDIT_PW="$(openssl rand -hex 20)"
           PMS_TEST_PW="Syn$(openssl rand -hex 12)!"
 
           echo "::add-mask::${MYSQL_ROOT_PW}"
           echo "::add-mask::${MYSQL_MIGRATE_PW}"
           echo "::add-mask::${MYSQL_RUNTIME_PW}"
+          echo "::add-mask::${MYSQL_AUDIT_PW}"
           echo "::add-mask::${PMS_TEST_PW}"
 
           {
             echo "MYSQL_ROOT_PW=${MYSQL_ROOT_PW}"
             echo "MYSQL_MIGRATE_PW=${MYSQL_MIGRATE_PW}"
             echo "MYSQL_RUNTIME_PW=${MYSQL_RUNTIME_PW}"
+            echo "MYSQL_AUDIT_PW=${MYSQL_AUDIT_PW}"
             echo "PMS_TEST_PASSWORD=${PMS_TEST_PW}"
           } >> "$GITHUB_ENV"
 
@@ -76,7 +79,8 @@ jobs:
             mysql:8.4 \
             --character-set-server=utf8mb4 \
             --collation-server=utf8mb4_0900_ai_ci \
-            --default-time-zone=+00:00
+            --default-time-zone=+00:00 \
+            --log-bin-trust-function-creators=1
 
           for _ in $(seq 1 45); do
             if docker exec pms-ci-mysql mysqladmin ping -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" --silent >/dev/null 2>&1; then
@@ -93,27 +97,42 @@ jobs:
           dotnet dev-certs https --export-path "${RUNNER_TEMP}/pms-ci-dev.pem" --format Pem --no-password
           rm -f "${RUNNER_TEMP}/pms-ci-dev.key"
 
-      - name: Restore, build API, and generate EF Core migration SQL
+      - name: Restore and build API
         working-directory: api
         run: |
           set -euo pipefail
           dotnet tool restore
           dotnet restore --locked-mode
           dotnet build -c Release --no-restore -warnaserror
-          dotnet tool run dotnet-ef migrations script -p src/PrescriptionManagement.Api --configuration Release --no-build -o "${RUNNER_TEMP}/migrations.sql"
 
-      - name: Provision disposable schema, least-privilege runtime user, and synthetic KAN-46 fixtures
+      - name: Provision disposable schema, run EF Core migrations, and seed synthetic fixtures
         run: |
           set -euo pipefail
           docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" <<SQL
           CREATE DATABASE pms_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
           CREATE USER 'pms_ci_m'@'%' IDENTIFIED BY '${MYSQL_MIGRATE_PW}' REQUIRE SSL;
           CREATE USER 'pms_ci_r'@'%' IDENTIFIED BY '${MYSQL_RUNTIME_PW}' REQUIRE SSL;
-          GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON pms_ci.* TO 'pms_ci_m'@'%';
+          CREATE USER 'pms_ci_r_audit'@'%' IDENTIFIED BY '${MYSQL_AUDIT_PW}' REQUIRE SSL;
+          GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, TRIGGER ON pms_ci.* TO 'pms_ci_m'@'%';
           FLUSH PRIVILEGES;
           SQL
 
-          docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_m "-p${MYSQL_MIGRATE_PW}" --ssl-mode=REQUIRED pms_ci < "${RUNNER_TEMP}/migrations.sql"
+          (
+            cd api
+            MIG_CONN="Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_m;Password=${MYSQL_MIGRATE_PW};SslMode=VerifyCA;SslCa=${RUNNER_TEMP}/mysql-ca.pem;"
+            dotnet tool run dotnet-ef database update \
+              -p src/PrescriptionManagement.Infrastructure \
+              -s src/PrescriptionManagement.Api \
+              --configuration Release \
+              --no-build \
+              --connection "${MIG_CONN}"
+          )
+
+          TABLE_COUNT="$(docker exec pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='pms_ci';")"
+          TRIGGER_COUNT="$(docker exec pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" -Nse "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='pms_ci' AND trigger_name='freeze_supplied_item';")"
+          echo "Schema verified: tables=${TABLE_COUNT}, freeze_supplied_item_trigger=${TRIGGER_COUNT}"
+          test "${TABLE_COUNT}" -eq 21
+          test "${TRIGGER_COUNT}" -eq 1
 
           node e2e/scripts/generate-kan46-seed-sql.mjs | docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_m "-p${MYSQL_MIGRATE_PW}" --ssl-mode=REQUIRED pms_ci
 
@@ -128,17 +147,29 @@ jobs:
           GRANT SELECT, INSERT, UPDATE ON pms_ci.session_encounters TO 'pms_ci_r'@'%';
           GRANT INSERT ON pms_ci.audit_events TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.medicines TO 'pms_ci_r'@'%';
-          GRANT SELECT ON pms_ci.stock_batches TO 'pms_ci_r'@'%';
+          GRANT SELECT, UPDATE (on_hand) ON pms_ci.stock_batches TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT ON pms_ci.stock_movements TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.customers TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.allergies TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.customer_conditions TO 'pms_ci_r'@'%';
-          GRANT SELECT, INSERT ON pms_ci.prescription_requests TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT, UPDATE (state, revision, updated_at, operation_generation, operation_id, operation_status) ON pms_ci.prescription_requests TO 'pms_ci_r'@'%';
           GRANT SELECT, INSERT ON pms_ci.verifications TO 'pms_ci_r'@'%';
           GRANT SELECT ON pms_ci.prior_medications TO 'pms_ci_r'@'%';
-          GRANT SELECT ON pms_ci.request_items TO 'pms_ci_r'@'%';
-          GRANT SELECT ON pms_ci.completions TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT (item_id, request_id, medicine_id, units), UPDATE (medicine_id, units, usable_after, medicine_name_snapshot) ON pms_ci.request_items TO 'pms_ci_r'@'%';
+          GRANT SELECT, INSERT ON pms_ci.completions TO 'pms_ci_r'@'%';
+          GRANT SELECT (event_id, at_utc, actor_staff_id, effective_role, scope_snapshot, action, outcome, reason, correlation_id) ON pms_ci.audit_events TO 'pms_ci_r_audit'@'%';
           FLUSH PRIVILEGES;
           SQL
+
+          # Verify least-privilege audit boundaries before starting the API
+          if docker exec pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_r "-p${MYSQL_RUNTIME_PW}" --ssl-mode=REQUIRED -e "SELECT event_id FROM pms_ci.audit_events LIMIT 1;" >/dev/null 2>&1; then
+            echo "ERROR: Runtime user pms_ci_r must remain INSERT-only on audit_events." >&2
+            exit 1
+          fi
+          if docker exec pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_r_audit "-p${MYSQL_AUDIT_PW}" --ssl-mode=REQUIRED -e "SELECT target_ref FROM pms_ci.audit_events LIMIT 1;" >/dev/null 2>&1; then
+            echo "ERROR: Audit reader pms_ci_r_audit must not have SELECT on audit_events.target_ref." >&2
+            exit 1
+          fi
 
       - name: Install Playwright dependencies (locked)
         working-directory: e2e
@@ -147,12 +178,14 @@ jobs:
           npm run typecheck
           npm run test:list
 
-      - name: Run Playwright API suite (contracts + KAN-46 auth) against live HTTPS API
+      - name: Run Playwright API suite against live HTTPS API
         env:
           NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/pms-ci-dev.pem
           PMS_API_BASE_URL: https://localhost:7100
           PMS_API_ORIGIN: https://localhost:7100
           ConnectionStrings__Pms: Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_r;Password=${{ env.MYSQL_RUNTIME_PW }};SslMode=VerifyCA;SslCa=${{ runner.temp }}/mysql-ca.pem;
+          Audit__ReaderPassword: ${{ env.MYSQL_AUDIT_PW }}
+          Sessions__AttemptsPerMinute: "200"
         run: |
           set -euo pipefail
           dotnet run --project api/src/PrescriptionManagement.Api -c Release --no-build --launch-profile Development > "${RUNNER_TEMP}/api.log" 2>&1 &
