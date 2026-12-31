@@ -3,6 +3,7 @@ import {
   createIsolatedApiContext,
   expectProblemDetails,
   logoutStaff,
+  newOperationId,
   selectWorkspace,
   signInStaff,
 } from '../../src/support/api-client';
@@ -196,7 +197,7 @@ test.describe('KAN-54 · Counter customer verification, match clearance, and rat
           Origin: env.apiOrigin,
           'X-CSRF-Token': counter.csrfToken,
           'X-Context-Version': String(counter.contextVersion),
-          'X-Operation-Id': `kan54-stale-${Date.now()}`,
+          'X-Operation-Id': newOperationId(),
           'X-Operation-Version': initialOpVersion!,
         },
         data: {
@@ -214,7 +215,7 @@ test.describe('KAN-54 · Counter customer verification, match clearance, and rat
           Origin: env.apiOrigin,
           'X-CSRF-Token': counter.csrfToken,
           'X-Context-Version': String(counter.contextVersion),
-          'X-Operation-Id': `kan54-recheck-${Date.now()}`,
+          'X-Operation-Id': newOperationId(),
           'X-Operation-Version': initialOpVersion!,
         },
         data: {
