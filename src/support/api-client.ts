@@ -1,5 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, request as playwrightRequest } from '@playwright/test';
 import { getTestConfig } from './env';
+
+/**
+ * Generates a 32-character lowercase hex GUID ("N" format) required by X-Operation-Id.
+ */
+export function newOperationId(): string {
+  return randomUUID().replace(/-/g, '');
+}
 
 export interface ProblemDetails {
   type?: string;
