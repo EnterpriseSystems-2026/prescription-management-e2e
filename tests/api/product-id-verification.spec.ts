@@ -168,7 +168,17 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         productOutcome: 'unavailable',
       });
 
-      // Stock at Store A must remain completely unchanged (M101 = 10 usable, M102 = 9 usable)
+      // Neither a failed check nor unavailable evidence permits a direct confirmation.
+      for (const requestId of [failOpen.body.requestId, unavailOpen.body.requestId]) {
+        const version = await fetchOpVersion(ctx, counter, requestId);
+        const denied = await ctx.post(`/api/v1/prescriptions/${requestId}/confirm`, {
+          headers: counterWriteHeaders(counter, version),
+          data: { expectedRevision: 2 },
+        });
+        await expectProblemDetails(denied, 409, { expectedCode: 'staleRevision' });
+      }
+
+      // M101 must remain unchanged after both direct calls.
       const availM101 = await ctx.get('/api/v1/stores/A/availability?medicineId=M101', {
         headers: { 'X-Context-Version': String(counter.contextVersion) },
       });

@@ -194,6 +194,15 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
         expect(await fetchOpVersion(ctx, counterA, reqId)).toBe(opVersion);
       }
 
+      for (const [units, status, expectedCode] of [[-1, 422, 'invalidQuantity'], [1.5, 400, 'invalidRequest']] as const) {
+        const invalid = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {
+          headers: counterWriteHeaders(counterA, opVersion),
+          data: { expectedRevision: 1, medicineId: 'M102', units },
+        });
+        await expectProblemDetails(invalid, status, { expectedCode });
+        opVersion = await fetchOpVersion(ctx, counterA, reqId);
+      }
+
       // Invalid quantity (0) -> 422 invalidQuantity
       const zeroQty = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {
         headers: counterWriteHeaders(counterA, opVersion),
@@ -225,7 +234,7 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
         data: { expectedRevision: 1, action: 'fence' },
       });
       expect(fenced.status()).toBe(200);
-      expect(((await fenced.json()) as { operationStatus: string }).operationStatus).toBe('aborted');
+      expect(await fenced.json()).toEqual({ operationStatus: 'aborted' });
 
       // Delayed write attempting to reuse the fenced opVersion is rejected (409 staleRevision)
       const delayedWrite = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {
@@ -248,6 +257,13 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
         data: { expectedRevision: 2, medicineId: 'M102', units: 2 },
       });
       expect(editLine.status()).toBe(200);
+      opVersion = await fetchOpVersion(ctx, counterA, reqId);
+
+      const oldConfirmation = await ctx.post(`/api/v1/prescriptions/${reqId}/confirm`, {
+        headers: counterWriteHeaders(counterA, opVersion),
+        data: { expectedRevision: 2 },
+      });
+      await expectProblemDetails(oldConfirmation, 409, { expectedCode: 'staleRevision' });
       opVersion = await fetchOpVersion(ctx, counterA, reqId);
 
       const confirmAfterEdit = await ctx.post(`/api/v1/prescriptions/${reqId}/confirm`, {
