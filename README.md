@@ -51,7 +51,20 @@ Then run the Playwright API suite:
 npm.cmd run test:api
 ```
 
-### 2. Web Chromium tests (once `KAN-88` is running)
+### 2. Live Cloud API smoke check (Render Free + Aiven MySQL 8.4.13)
+
+The live free-tier backend is hosted at `https://prescription-management-api.onrender.com` (Render Free Docker + Aiven MySQL 8.4.13 `pms_demo` with TLS `VerifyCA`). Run non-mutating API specs against it with `--workers=1 --timeout=90000` (to stay within Render Free's 0.1 CPU and 30/min per-IP login throttle while preserving `pms_demo` stock balances):
+
+```powershell
+$env:PMS_API_BASE_URL = "https://prescription-management-api.onrender.com"
+$env:PMS_API_ORIGIN   = "https://prescription-management-api.onrender.com"
+$env:PMS_TEST_PASSWORD = "<demo-staff-password>"
+npx.cmd playwright test --project=api --workers=1 --timeout=90000 tests/api/auth-sessions.spec.ts tests/api/role-access-matrix.spec.ts tests/api/stock-reconciliation.spec.ts tests/api/audit-review.spec.ts
+```
+
+### 3. Web Chromium tests (Next Step — once `KAN-88` is running)
+
+Once `prescription-management-web` (`KAN-88`) is built and deployed on Cloudflare Workers Free (reverse-proxying `/api/v1/*` to Render with `x-operation-id`, `x-operation-version`, and `x-audit-cursor` forwarded), enable browser E2E checks:
 
 ```powershell
 $env:PMS_RUN_WEB_TESTS = "true"
