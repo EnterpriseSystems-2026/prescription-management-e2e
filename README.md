@@ -74,7 +74,7 @@ Copy `.env.example` to `.env.local` (git-ignored) or set environment variables d
 
 - **No shared session state:** Workers never share `storageState` files, cookies, or CSRF tokens.
 - **Synthetic data only:** Never use real customer or staff details, production credentials, or `pms_dev` destructive resets.
-- **Sanitised artifacts:** `playwright-report/` and `test-results/` are excluded from Git. API tests keep traces, screenshots, and video disabled by default so auth cookies and tokens are not persisted on disk.
+- **Sanitised artifacts:** `playwright-report/` and `test-results/` are excluded from Git. Use `npm run test:api` for the same title-and-outcome summary locally as in CI. Open `playwright-report/index.html` directly. Traces, screenshots and video are off for API tests. Keep raw diagnostics private.
 
 ## CI (GitHub Actions)
 
