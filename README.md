@@ -82,6 +82,6 @@ Copy `.env.example` to `.env.local` (git-ignored) or set environment variables d
 - Pins .NET `10.0.405` and Node `24.24.0`
 - Generates a runner-specific HTTPS dev certificate and verifies TLS with `NODE_EXTRA_CA_CERTS` (never disabling TLS verification)
 - Builds `EnterpriseSystems-2026/prescription-management-api` (`--locked-mode`, `-warnaserror`) and runs `npm ci`, `npm run typecheck`, `npm run test:list`, and `npm run test:api`
-- Uploads the sanitised HTML report as a workflow artifact (14-day retention)
+- Runs the API project with one worker and no retries per fresh schema to prevent session replacement and stock races. Each test creates isolated HTTPS contexts. Uploads only an allowlisted HTML summary of test names and outcomes as a workflow artifact (14-day retention)
 
 [Project documentation and diagrams](https://github.com/EnterpriseSystems-2026/prescription-management-docs/tree/dev) · [Backend API](https://github.com/EnterpriseSystems-2026/prescription-management-api) · [Testing Strategy](https://github.com/EnterpriseSystems-2026/prescription-management-docs/blob/dev/04-testing/Testing-Strategy.md) · [Organisation overview](https://github.com/EnterpriseSystems-2026)
