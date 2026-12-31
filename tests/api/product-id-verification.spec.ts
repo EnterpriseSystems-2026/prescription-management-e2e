@@ -134,12 +134,12 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         productOutcome: 'fail',
       });
 
-      // Cannot overwrite refused decision or cancel a refused request
+      // Cannot overwrite refused decision or cancel a refused request (409 staleRevision on reservation)
       const cancelRefused = await ctx.post(`/api/v1/prescriptions/${failOpen.body.requestId}/cancel`, {
         headers: counterWriteHeaders(counter, refusedOpVersion),
         data: { expectedRevision: 2 },
       });
-      await expectProblemDetails(cancelRefused, 409, { expectedCode: 'terminalState' });
+      await expectProblemDetails(cancelRefused, 409, { expectedCode: 'staleRevision' });
 
       // 3. Flagged M101 with productDob = unavailable -> refused with productOutcome = unavailable
       const unavailOpen = await openPrescription(ctx, counter, C001);
