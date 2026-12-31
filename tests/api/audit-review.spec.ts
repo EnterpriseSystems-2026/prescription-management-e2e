@@ -2,13 +2,15 @@ import { expect, test } from '@playwright/test';
 import {
   createIsolatedApiContext,
   expectProblemDetails,
+  fetchCsrfToken,
   logoutStaff,
   selectWorkspace,
   signInStaff,
 } from '../../src/support/api-client';
-import { getAuthTestConfig } from '../../src/support/env';
+import { getAuthTestConfig, getTestConfig } from '../../src/support/env';
 
 const auth = getAuthTestConfig();
+const env = getTestConfig();
 
 interface AuditEntry {
   eventId: string;
@@ -34,7 +36,7 @@ function isoUtc(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-test.describe('KAN-74 · Protected audit review, role isolation, 31-day bounds, cursor paging, and redaction', () => {
+test.describe.serial('KAN-74 · Protected audit review, role isolation, 31-day bounds, cursor paging, and redaction', () => {
   test.skip(
     !auth.password,
     'Set PMS_TEST_PASSWORD against a disposable seeded MySQL 8.4 API instance to run KAN-74 audit review tests.',
@@ -67,12 +69,14 @@ test.describe('KAN-74 · Protected audit review, role isolation, 31-day bounds, 
       }
     }
 
-    // Audit endpoint is strictly read-only (POST/DELETE -> 405)
+    // Audit endpoint is strictly read-only (POST/DELETE with valid Origin + CSRF -> 405)
     const methodCtx = await createIsolatedApiContext();
     try {
-      const postRes = await methodCtx.post('/api/v1/audit-events');
+      const csrf = await fetchCsrfToken(methodCtx);
+      const writeHeaders = { Origin: env.apiOrigin, 'X-CSRF-Token': csrf.token };
+      const postRes = await methodCtx.post('/api/v1/audit-events', { headers: writeHeaders });
       expect(postRes.status()).toBe(405);
-      const delRes = await methodCtx.delete('/api/v1/audit-events');
+      const delRes = await methodCtx.delete('/api/v1/audit-events', { headers: writeHeaders });
       expect(delRes.status()).toBe(405);
     } finally {
       await methodCtx.dispose();
