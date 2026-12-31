@@ -96,9 +96,13 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
       });
       await expectProblemDetails(badOutcome, 422, { expectedCode: 'invalidInput' });
 
+      // Refresh operation version after the aborted 422 attempt consumed the previous generation
+      const freshM101OpVersion = await fetchOpVersion(ctx, counter, failOpen.body.requestId);
+      expect(freshM101OpVersion).not.toBe(m101OpVersion);
+
       // Record productDob = fail -> refused, binding cleared, terminal locked
       const failDecision = await ctx.post(`/api/v1/prescriptions/${failOpen.body.requestId}/verifications`, {
-        headers: counterWriteHeaders(counter, m101OpVersion),
+        headers: counterWriteHeaders(counter, freshM101OpVersion),
         data: { expectedRevision: 2, type: 'productDob', outcome: 'fail' },
       });
       expect(failDecision.status()).toBe(200);
