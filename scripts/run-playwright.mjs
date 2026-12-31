@@ -8,6 +8,9 @@ const apiBaseUrl = process.env.PMS_API_BASE_URL ?? 'https://localhost:7100';
 const isLocalHttps = /^https:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(apiBaseUrl);
 
 const env = { ...process.env };
+if (process.argv.includes('--project=api') && !process.argv.includes('--list')) {
+  env.PMS_API_SUMMARY = '1';
+}
 let tempCertDir = null;
 
 /**

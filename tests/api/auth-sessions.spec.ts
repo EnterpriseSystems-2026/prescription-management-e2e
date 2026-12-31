@@ -149,12 +149,12 @@ test.describe('KAN-46 · Staff authentication and session lifecycle', () => {
 
       const sessionCookie = findSetCookie(loginRes, '__Host-pms');
       expect(sessionCookie).toBeDefined();
-      const lowerCookie = sessionCookie!.toLowerCase();
+      const lowerCookie = sessionCookie!.split(';').slice(1).map(part => part.trim().toLowerCase());
       expect(lowerCookie).toContain('secure');
       expect(lowerCookie).toContain('httponly');
       expect(lowerCookie).toContain('samesite=lax');
       expect(lowerCookie).toContain('path=/');
-      expect(lowerCookie).not.toContain('domain=');
+      expect(lowerCookie.some(part => part.startsWith('domain='))).toBe(false);
 
       const session = (await loginRes.json()) as {
         staffId: string;
@@ -234,7 +234,7 @@ test.describe('KAN-46 · Staff authentication and session lifecycle', () => {
 
       const secondCookie = findSetCookie(secondLogin, '__Host-pms');
       expect(secondCookie).toBeDefined();
-      expect(secondCookie!.split(';')[0]).not.toBe(firstCookie!.split(';')[0]);
+      expect(secondCookie!.split(';')[0] === firstCookie!.split(';')[0]).toBe(false);
 
       // Replaying the replaced cookie from another tab/context must fail with 401
       const staleTab = await createIsolatedApiContext();

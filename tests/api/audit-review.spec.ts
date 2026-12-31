@@ -136,7 +136,7 @@ test.describe.serial('KAN-74 · Protected audit review, role isolation, 31-day b
       expect(cursor).toBeTruthy();
 
       const page1Raw = await page1Res.text();
-      expect(page1Raw).not.toContain(auth.password!);
+      expect(page1Raw.includes(auth.password!), 'Password in audit response').toBe(false);
       expect(page1Raw).not.toContain('Penicillin');
       expect(page1Raw).not.toContain('Mild Asthma');
 

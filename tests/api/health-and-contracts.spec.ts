@@ -123,7 +123,14 @@ test.describe('Anonymous access boundaries and session/CSRF guards (KAN-43 / KAN
 
       expect(tokenA.length).toBeGreaterThan(0);
       expect(tokenB.length).toBeGreaterThan(0);
-      expect(tokenA).not.toBe(tokenB);
+      expect(tokenA === tokenB).toBe(false);
+
+      // A token issued with A's antiforgery cookie cannot authorise a write in B.
+      const crossed = await ctxB.post('/api/v1/session/logout', {
+        headers: { Origin: getTestConfig().apiOrigin, 'X-CSRF-Token': tokenA },
+      });
+      await expectProblemDetails(crossed, 403, { expectedCode: 'accessDenied' });
+      expect(crossed.headers()['www-authenticate']).toBeUndefined();
     } finally {
       await Promise.all([ctxA.dispose(), ctxB.dispose()]);
     }

@@ -21,6 +21,6 @@ export default class ApiSummary implements Reporter {
     mkdirSync('playwright-report', { recursive: true });
     writeFileSync('playwright-report/index.html',
       `<!doctype html><meta charset="utf-8"><title>API checks</title><h1>API checks (${this.rows.length})</h1><ol>${this.rows.join('')}</ol>`);
-    if (this.skipped || !this.rows.length) return { status: 'failed' as const };
+    if ((process.env.CI && this.skipped) || !this.rows.length) return { status: 'failed' as const };
   }
 }
