@@ -96,7 +96,7 @@ export async function expectProblemDetails(
 
   const rawText = await response.text();
   if (options?.excludeSecret) {
-    expect(rawText).not.toContain(options.excludeSecret);
+    expect(rawText.includes(options.excludeSecret), 'Secret echoed in error response').toBe(false);
   }
 
   const body = JSON.parse(rawText) as ProblemDetails;

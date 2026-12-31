@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: [
+  reporter: process.env.PMS_API_SUMMARY === '1' ? [['./scripts/api-summary.ts']] : [
     ['list'],
     ['html', { open: 'never', outputFolder: 'playwright-report' }],
   ],
@@ -25,6 +25,9 @@ export default defineConfig({
   projects: [
     {
       name: 'api',
+      // Shared accounts replace sessions and sales change stock on this one schema.
+      workers: 1,
+      retries: 0,
       testDir: './tests/api',
       use: {
         baseURL: env.apiBaseUrl,

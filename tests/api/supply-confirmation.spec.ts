@@ -114,7 +114,7 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
       });
       expect(retryRes.status()).toBe(200);
       const retryReceipt = (await retryRes.json()) as Receipt;
-      expect(retryReceipt.receiptRef).toBe(receipt.receiptRef);
+      expect(retryReceipt).toEqual(receipt);
       expect(retryReceipt.lines[0].usableAfter).toBe(9);
 
       // GET /api/v1/prescriptions/{id} recovers the frozen completed envelope with the same receipt
@@ -125,7 +125,7 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
       const envelope = (await recoverRes.json()) as CompletedEnvelope;
       expect(envelope.state).toBe('completed');
       expect(envelope.next).toBe('receipt');
-      expect(envelope.receipt.receiptRef).toBe(receipt.receiptRef);
+      expect(envelope.receipt).toEqual(receipt);
       expect(envelope.receipt.lines[0].usableAfter).toBe(9);
 
       // Verify Store A M201 is 9 usable (not 8) and Store B M201 remains 24 usable
@@ -181,6 +181,18 @@ test.describe('KAN-70 · Atomic supply confirmation, idempotent recovery, reconc
       const opened = await openPrescription(ctx, counterA, C005);
       const reqId = opened.body.requestId;
       let opVersion = opened.opVersion;
+
+      // A malformed write must not reserve a slot or advance the generation.
+      for (const key of ['X-Operation-Id', 'X-Operation-Version']) {
+        const headers = counterWriteHeaders(counterA, opVersion);
+        delete headers[key];
+        const rejected = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {
+          headers,
+          data: { expectedRevision: 1, medicineId: 'M102', units: 1 },
+        });
+        await expectProblemDetails(rejected, 400, { expectedCode: 'invalidRequest' });
+        expect(await fetchOpVersion(ctx, counterA, reqId)).toBe(opVersion);
+      }
 
       // Invalid quantity (0) -> 422 invalidQuantity
       const zeroQty = await ctx.patch(`/api/v1/prescriptions/${reqId}`, {

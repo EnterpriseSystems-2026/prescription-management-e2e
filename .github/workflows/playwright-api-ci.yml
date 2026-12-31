@@ -203,16 +203,15 @@ jobs:
 
           if [ "${READY}" -ne 1 ]; then
             echo "API did not become ready on https://localhost:7100/health/ready"
-            cat "${RUNNER_TEMP}/api.log"
             exit 1
           fi
 
           cd e2e
-          npm run test:api
+          PMS_API_SUMMARY=1 npm run test:api
 
       - name: Clean up disposable MySQL container
         if: always()
-        run: docker rm -f pms-ci-mysql || true
+        run: docker rm -fv pms-ci-mysql
 
       - name: Upload Playwright HTML report
         if: always()
@@ -221,4 +220,4 @@ jobs:
           name: playwright-api-report
           path: e2e/playwright-report/
           retention-days: 14
-          if-no-files-found: ignore
+          if-no-files-found: error
