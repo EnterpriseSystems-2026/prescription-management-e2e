@@ -119,13 +119,20 @@ jobs:
 
           (
             cd api
-            ConnectionStrings__Pms="Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_m;Password=${MYSQL_MIGRATE_PW};SslMode=VerifyCA;SslCa=${RUNNER_TEMP}/mysql-ca.pem;" \
-              dotnet tool run dotnet-ef database update \
-                -p src/PrescriptionManagement.Infrastructure \
-                -s src/PrescriptionManagement.Api \
-                --configuration Release \
-                --no-build
+            MIG_CONN="Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_m;Password=${MYSQL_MIGRATE_PW};SslMode=VerifyCA;SslCa=${RUNNER_TEMP}/mysql-ca.pem;"
+            dotnet tool run dotnet-ef database update \
+              -p src/PrescriptionManagement.Infrastructure \
+              -s src/PrescriptionManagement.Api \
+              --configuration Release \
+              --no-build \
+              --connection "${MIG_CONN}"
           )
+
+          TABLE_COUNT="$(docker exec pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='pms_ci';")"
+          TRIGGER_COUNT="$(docker exec pms-ci-mysql mysql -h 127.0.0.1 -uroot "-p${MYSQL_ROOT_PW}" -Nse "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='pms_ci' AND trigger_name='freeze_supplied_item';")"
+          echo "Schema verified: tables=${TABLE_COUNT}, freeze_supplied_item_trigger=${TRIGGER_COUNT}"
+          test "${TABLE_COUNT}" -eq 21
+          test "${TRIGGER_COUNT}" -eq 1
 
           node e2e/scripts/generate-kan46-seed-sql.mjs | docker exec -i pms-ci-mysql mysql -h 127.0.0.1 -upms_ci_m "-p${MYSQL_MIGRATE_PW}" --ssl-mode=REQUIRED pms_ci
 
