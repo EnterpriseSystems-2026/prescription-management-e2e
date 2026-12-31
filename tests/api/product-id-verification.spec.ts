@@ -3,6 +3,7 @@ import {
   counterWriteHeaders,
   createIsolatedApiContext,
   expectProblemDetails,
+  fetchOpVersion,
   logoutStaff,
   openPrescription,
   type PrescriptionDraft,
@@ -41,7 +42,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 1, medicineId: 'M102', units: 1 },
       });
       expect(selectM102.status()).toBe(200);
-      const m102OpVersion = selectM102.headers()['x-operation-version']!;
+      const m102OpVersion = await fetchOpVersion(ctx, counter, unflaggedOpen.body.requestId);
       const m102Draft = (await selectM102.json()) as PrescriptionDraft;
       expect(m102Draft.revision).toBe(2);
       expect(m102Draft.state).toBe('ready');
@@ -62,7 +63,6 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 1, medicineId: 'M101', units: 1 },
       });
       expect(selectM101.status()).toBe(200);
-      const m101OpVersion = selectM101.headers()['x-operation-version']!;
       const m101Draft = (await selectM101.json()) as PrescriptionDraft;
       expect(m101Draft.revision).toBe(2);
       expect(m101Draft.state).toBe('pendingId');
@@ -73,6 +73,8 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         headers: { 'X-Context-Version': String(counter.contextVersion) },
       });
       expect(pendingStatusRes.status()).toBe(200);
+      const m101OpVersion = pendingStatusRes.headers()['x-operation-version']!;
+      expect(m101OpVersion).toBeTruthy();
       const pendingStatus = (await pendingStatusRes.json()) as VerificationStatus;
       expect(pendingStatus).toEqual({
         requestId: failOpen.body.requestId,
@@ -100,7 +102,6 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 2, type: 'productDob', outcome: 'fail' },
       });
       expect(failDecision.status()).toBe(200);
-      const refusedOpVersion = failDecision.headers()['x-operation-version']!;
       const refusedBody = (await failDecision.json()) as PrescriptionDraft;
       expect(refusedBody.state).toBe('refused');
       expect(refusedBody.next).toBe('stop');
@@ -119,6 +120,8 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         headers: { 'X-Context-Version': String(counter.contextVersion) },
       });
       expect(refusedStatusRes.status()).toBe(200);
+      const refusedOpVersion = refusedStatusRes.headers()['x-operation-version']!;
+      expect(refusedOpVersion).toBeTruthy();
       const refusedStatus = (await refusedStatusRes.json()) as VerificationStatus;
       expect(refusedStatus).toEqual({
         requestId: failOpen.body.requestId,
@@ -141,7 +144,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 1, medicineId: 'M101', units: 1 },
       });
       expect(selectUnavail.status()).toBe(200);
-      const unavailOpVersion = selectUnavail.headers()['x-operation-version']!;
+      const unavailOpVersion = await fetchOpVersion(ctx, counter, unavailOpen.body.requestId);
 
       const unavailDecision = await ctx.post(`/api/v1/prescriptions/${unavailOpen.body.requestId}/verifications`, {
         headers: counterWriteHeaders(counter, unavailOpVersion),
@@ -189,14 +192,13 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 1, medicineId: 'M101', units: 1 },
       });
       expect(selectLine.status()).toBe(200);
-      let opVersion = selectLine.headers()['x-operation-version']!;
+      let opVersion = await fetchOpVersion(ctx, counter, reqId);
 
       const passDob = await ctx.post(`/api/v1/prescriptions/${reqId}/verifications`, {
         headers: counterWriteHeaders(counter, opVersion),
         data: { expectedRevision: 2, type: 'productDob', outcome: 'pass' },
       });
       expect(passDob.status()).toBe(200);
-      opVersion = passDob.headers()['x-operation-version']!;
       const readyBody = (await passDob.json()) as PrescriptionDraft;
       expect(readyBody.state).toBe('ready');
       expect(readyBody.next).toBe('confirm');
@@ -205,6 +207,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         headers: { 'X-Context-Version': String(counter.contextVersion) },
       });
       expect(readyStatusRes.status()).toBe(200);
+      opVersion = readyStatusRes.headers()['x-operation-version']!;
       expect((await readyStatusRes.json()) as VerificationStatus).toEqual({
         requestId: reqId,
         revision: 2,
@@ -218,7 +221,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 2, medicineId: 'M101', units: 2 },
       });
       expect(editQty.status()).toBe(200);
-      opVersion = editQty.headers()['x-operation-version']!;
+      opVersion = await fetchOpVersion(ctx, counter, reqId);
       const rev3Body = (await editQty.json()) as PrescriptionDraft;
       expect(rev3Body.revision).toBe(3);
       expect(rev3Body.state).toBe('draft');
@@ -240,7 +243,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 3, type: 'customerMatch', name: C001.name, birthDate: C001.birthDate },
       });
       expect(rematchRev3.status()).toBe(200);
-      opVersion = rematchRev3.headers()['x-operation-version']!;
+      opVersion = await fetchOpVersion(ctx, counter, reqId);
       const rev3Pending = (await rematchRev3.json()) as PrescriptionDraft;
       expect(rev3Pending.revision).toBe(3);
       expect(rev3Pending.state).toBe('pendingId');
@@ -252,7 +255,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 3, medicineId: 'M102', units: 1 },
       });
       expect(editProduct.status()).toBe(200);
-      opVersion = editProduct.headers()['x-operation-version']!;
+      opVersion = await fetchOpVersion(ctx, counter, reqId);
       const rev4Body = (await editProduct.json()) as PrescriptionDraft;
       expect(rev4Body.revision).toBe(4);
       expect(rev4Body.state).toBe('draft');
@@ -264,7 +267,7 @@ test.describe('KAN-66 · Product ID verification (M101 vs M102), refusal, edits,
         data: { expectedRevision: 4, type: 'customerMatch', name: C001.name, birthDate: C001.birthDate },
       });
       expect(rematchRev4.status()).toBe(200);
-      opVersion = rematchRev4.headers()['x-operation-version']!;
+      opVersion = await fetchOpVersion(ctx, counter, reqId);
       const rev4Ready = (await rematchRev4.json()) as PrescriptionDraft;
       expect(rev4Ready.revision).toBe(4);
       expect(rev4Ready.state).toBe('ready');

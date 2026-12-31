@@ -254,6 +254,23 @@ export function counterWriteHeaders(
 }
 
 /**
+ * Fetches the authoritative X-Operation-Version header for a non-completed prescription via GET /api/v1/prescriptions/{requestId}.
+ */
+export async function fetchOpVersion(
+  ctx: APIRequestContext,
+  session: SignedInSession,
+  requestId: string,
+): Promise<string> {
+  const res = await ctx.get(`/api/v1/prescriptions/${requestId}`, {
+    headers: { 'X-Context-Version': String(session.contextVersion) },
+  });
+  expect(res.status()).toBe(200);
+  const opVersion = res.headers()['x-operation-version'];
+  expect(opVersion).toBeTruthy();
+  return opVersion!;
+}
+
+/**
  * Cleanly logs out an authenticated isolated context.
  */
 export async function logoutStaff(ctx: APIRequestContext, session: SignedInSession): Promise<void> {
