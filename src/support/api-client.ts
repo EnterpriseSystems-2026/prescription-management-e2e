@@ -195,6 +195,81 @@ export async function selectWorkspace(
   };
 }
 
+export interface PrescriptionDraft {
+  readonly requestId: string;
+  readonly customerId: string;
+  readonly storeId: string;
+  readonly revision: number;
+  readonly state: string;
+  readonly line: { medicineId: string; units: number } | null;
+  readonly next: string;
+  readonly receipt: unknown;
+}
+
+export interface PrescriptionStepResult {
+  readonly body: PrescriptionDraft;
+  readonly opVersion: string;
+}
+
+/**
+ * Opens a draft prescription via POST /api/v1/prescriptions and returns the body + X-Operation-Version.
+ */
+export async function openPrescription(
+  ctx: APIRequestContext,
+  session: SignedInSession,
+  customer: { customerId: string; name: string; birthDate: string },
+): Promise<PrescriptionStepResult> {
+  const { apiOrigin } = getTestConfig();
+  const res = await ctx.post('/api/v1/prescriptions', {
+    headers: {
+      Origin: apiOrigin,
+      'X-CSRF-Token': session.csrfToken,
+      'X-Context-Version': String(session.contextVersion),
+    },
+    data: customer,
+  });
+  expect(res.status()).toBe(201);
+  const opVersion = res.headers()['x-operation-version'];
+  expect(opVersion).toBeTruthy();
+  const body = (await res.json()) as PrescriptionDraft;
+  return { body, opVersion: opVersion! };
+}
+
+/**
+ * Builds standard state-changing headers for Counter prescription writes (PATCH/verifications/confirm/reconcile/cancel).
+ */
+export function counterWriteHeaders(
+  session: SignedInSession,
+  opVersion: string,
+  operationId: string = newOperationId(),
+): Record<string, string> {
+  const { apiOrigin } = getTestConfig();
+  return {
+    Origin: apiOrigin,
+    'X-CSRF-Token': session.csrfToken,
+    'X-Context-Version': String(session.contextVersion),
+    'X-Operation-Id': operationId,
+    'X-Operation-Version': opVersion,
+  };
+}
+
+/**
+ * Fetches the authoritative X-Operation-Version header for a non-completed prescription via GET /api/v1/prescriptions/{requestId}.
+ */
+export async function fetchOpVersion(
+  ctx: APIRequestContext,
+  session: SignedInSession,
+  requestId: string,
+): Promise<string> {
+  const res = await ctx.get(`/api/v1/prescriptions/${requestId}`, {
+    headers: { 'X-Context-Version': String(session.contextVersion) },
+  });
+  expect(res.status()).toBe(200);
+  const opVersion = res.headers()['x-operation-version'];
+  expect(opVersion).toBeTruthy();
+  return opVersion!;
+}
+
 /**
  * Cleanly logs out an authenticated isolated context.
  */

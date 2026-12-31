@@ -185,6 +185,7 @@ jobs:
           PMS_API_ORIGIN: https://localhost:7100
           ConnectionStrings__Pms: Server=127.0.0.1;Port=3306;Database=pms_ci;User ID=pms_ci_r;Password=${{ env.MYSQL_RUNTIME_PW }};SslMode=VerifyCA;SslCa=${{ runner.temp }}/mysql-ca.pem;
           Audit__ReaderPassword: ${{ env.MYSQL_AUDIT_PW }}
+          Sessions__AttemptsPerMinute: "200"
         run: |
           set -euo pipefail
           dotnet run --project api/src/PrescriptionManagement.Api -c Release --no-build --launch-profile Development > "${RUNNER_TEMP}/api.log" 2>&1 &
