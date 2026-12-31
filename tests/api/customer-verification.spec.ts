@@ -159,6 +159,8 @@ test.describe('KAN-54 · Counter customer verification, match clearance, and rat
       });
       expect(matchC002.status()).toBe(201);
       const draft = (await matchC002.json()) as { requestId: string; revision: number };
+      const initialOpVersion = matchC002.headers()['x-operation-version'];
+      expect(initialOpVersion).toBeTruthy();
 
       // C002 profile reflects reviewedEmpty allergies & unknown conditions
       const c002ProfileRes = await ctx.get('/api/v1/customers/C002', {
@@ -194,6 +196,8 @@ test.describe('KAN-54 · Counter customer verification, match clearance, and rat
           Origin: env.apiOrigin,
           'X-CSRF-Token': counter.csrfToken,
           'X-Context-Version': String(counter.contextVersion),
+          'X-Operation-Id': `kan54-stale-${Date.now()}`,
+          'X-Operation-Version': initialOpVersion!,
         },
         data: {
           type: 'customerMatch',
@@ -210,6 +214,8 @@ test.describe('KAN-54 · Counter customer verification, match clearance, and rat
           Origin: env.apiOrigin,
           'X-CSRF-Token': counter.csrfToken,
           'X-Context-Version': String(counter.contextVersion),
+          'X-Operation-Id': `kan54-recheck-${Date.now()}`,
+          'X-Operation-Version': initialOpVersion!,
         },
         data: {
           type: 'customerMatch',

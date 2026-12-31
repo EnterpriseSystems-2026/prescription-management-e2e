@@ -88,7 +88,7 @@ test.describe('Anonymous access boundaries and session/CSRF guards (KAN-43 / KAN
     { name: 'store inventory (KAN-55)', path: '/api/v1/stores/A/inventory?medicineId=M101' },
     { name: 'prescription status (KAN-63)', path: '/api/v1/prescriptions/R_NONEXISTENT' },
     { name: 'prescription report (KAN-79)', path: '/api/v1/reports/prescriptions' },
-    { name: 'audit events (KAN-71)', path: '/api/v1/audit-events' },
+    { name: 'audit events (KAN-71)', path: '/api/v1/audit-events?start=2026-12-30T00:00:00Z&end=2026-12-31T23:59:59Z' },
   ];
 
   for (const route of protectedGetRoutes) {
